@@ -6,8 +6,11 @@
 
 اسکریپت را اجرا کنید و CDN و فایروال خود را از لیست انتخاب کنید:
 
+پس از بررسی اسکریپت در مخزن کلون‌شده، یک نسخهٔ محلی نصب کنید. برای اجرای زمان‌بندی‌شده از کرون کاربر ریشه استفاده کنید.
+
 ```bash
-bash <(curl -sSkL https://github.com/arian24b/allowcdn/raw/main/src/whitelister.sh)
+sudo install -m 0755 src/whitelister.sh /usr/local/bin/allowcdn
+sudo /usr/local/bin/allowcdn
 ```
 
 بعد از اجرای اسکریپت، پیغام‌هایی مشابه به موارد زیر را خواهید دید:
@@ -34,7 +37,7 @@ Firewall: [انتخاب خود را وارد کنید]
 شما همچنین می‌توانید نام CDN و فایروال را به طور مستقیم به عنوان آرگومان وارد کنید:
 
 ```bash
-bash <(curl -sSkL https://github.com/arian24b/allowcdn/raw/main/src/whitelister.sh) cloudflare ufw
+sudo /usr/local/bin/allowcdn cloudflare ufw
 ```
 
 ## تنظیمات به‌روزرسانی خودکار
@@ -44,13 +47,13 @@ bash <(curl -sSkL https://github.com/arian24b/allowcdn/raw/main/src/whitelister.
 - **به‌روزرسانی قوانین UFW هر 6 ساعت یک‌بار:**
 
 ```bash
-0 */6 * * * bash <(curl -sSkL https://github.com/arian24b/allowcdn/raw/main/src/whitelister.sh) cloudflare ufw >/dev/null 2>&1
+0 */6 * * * /usr/local/bin/allowcdn cloudflare ufw >/dev/null 2>&1
 ```
 
 - **به‌روزرسانی قوانین CSF هر روز ساعت 1:00 صبح:**
 
 ```bash
-0 1 * * * bash <(curl -sSkL https://github.com/arian24b/allowcdn/raw/main/src/whitelister.sh) arvancloud csf >/dev/null 2>&1
+0 1 * * * /usr/local/bin/allowcdn arvancloud csf >/dev/null 2>&1
 ```
 
 ## CDNهای پشتیبانی شده
