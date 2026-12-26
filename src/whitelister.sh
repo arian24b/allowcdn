@@ -4,15 +4,12 @@
 # git repository: https://github.com/arian24b/AllowCDN-IPs
 
 set -e
-# set -x
+abort() {
+  printf '%s\n' "$1" >&2
+  exit 1
+}
 
-clear
-
-# Load Template
-source <(curl -SskL https://github.com/arian24b/server_management_public/raw/main/template.sh)
-
-# Check root access
-CheckPrivileges
+(( EUID == 0 )) || abort "Run this script as root."
 
 # Use the first argument or Ask the user to select CDN
 if [[ -z $1 ]]; then
@@ -24,8 +21,6 @@ if [[ -z $1 ]]; then
 else
   cdnoption=$1
 fi
-
-clear
 
 # Use the second argument or Ask the user to select firewall
 if [[ -z $2 ]]; then
@@ -40,8 +35,6 @@ if [[ -z $2 ]]; then
 else
   firewalloption=$2
 fi
-
-clear
 
 # Process user input
 case "$cdnoption" in
@@ -62,7 +55,7 @@ case "$cdnoption" in
   ;;
 esac
 
-Normal_msg "Downloading $CDNNAME IPs list..."
+echo "Downloading $CDNNAME IPs list..."
 
 IPsFile=$(mktemp /tmp/ar-ips.XXXXXX)
 # Delete the temp file if the script stopped for any reason
@@ -73,29 +66,29 @@ if [[ -x "$(command -v curl)" ]]; then
 elif [[ -x "$(command -v wget)" ]]; then
   downloadStatus=$(wget "${IPsLink}" -O "${IPsFile}" --server-response 2>&1 | awk '/^  HTTP/{print $2}' | tail -n1)
 else
-  Abort "curl or wget is required to run this script."
+  abort "curl or wget is required to run this script."
 fi
 
 if [[ "$downloadStatus" -ne 200 ]]; then
-  Abort "Downloading the $CDNNAME's IP list wasn't successful. status code: ${downloadStatus}"
+  abort "Downloading the $CDNNAME's IP list wasn't successful. status code: ${downloadStatus}"
 else
   IPs=$(cat "$IPsFile")
 fi
 
-Normal_msg "Adding $CDNNAME's IPs to the selected Firewall..."
+echo "Adding $CDNNAME's IPs to the selected Firewall..."
 
 # Process user input
 case "$firewalloption" in
 1 | ufw)
   if [[ ! -x "$(command -v ufw)" ]]; then
-    Abort "ufw is not installed."
+    abort "ufw is not installed."
   fi
 
-  Yellow_msg "Delete old $CDNNAME IPs rules if exist"
+  echo "Delete old $CDNNAME IPs rules if exist"
 
   ufw show added | awk '/$CDNNAME/{ gsub("ufw","ufw delete",$0); system($0)}'
 
-  Normal_msg "Adding new $CDNNAME rules"
+  echo "Adding new $CDNNAME rules"
 
   for IP in ${IPs}; do
     sudo ufw allow from "$IP" to any comment "$CDNNAME"
@@ -105,13 +98,13 @@ case "$firewalloption" in
   ;;
 2 | csf)
   if [[ ! -x "$(command -v csf)" ]]; then
-    Abort "csf is not installed."
+    abort "csf is not installed."
   fi
 
-  Yellow_msg "Delete old $CDNNAME IPs rules if exist"
+  echo "Delete old $CDNNAME IPs rules if exist"
   awk '!/$CDNNAME/' /etc/csf/csf.allow > csf.t && mv csf.t /etc/csf/csf.allow
 
-  Normal_msg "Adding new $CDNNAME rules"
+  echo "Adding new $CDNNAME rules"
   for IP in ${IPs}; do
     sudo csf -a "$IP"
   done
@@ -120,13 +113,13 @@ case "$firewalloption" in
   ;;
 3 | firewalld)
   if [[ ! -x "$(command -v firewall-cmd)" ]]; then
-    Abort "firewalld is not installed."
+    abort "firewalld is not installed."
   fi
 
-  Yellow_msg "Delete old $CDNNAME zone if exist"
+  echo "Delete old $CDNNAME zone if exist"
   if [[ $(sudo firewall-cmd --permanent --list-all-zones | grep $CDNNAME) ]]; then sudo firewall-cmd --permanent --delete-zone=$CDNNAME; fi
 
-  Normal_msg "Adding new $CDNNAME zone"
+  echo "Adding new $CDNNAME zone"
   sudo firewall-cmd --permanent --new-zone=$CDNNAME
   for IP in ${IPs}; do
     sudo firewall-cmd --permanent --zone=$CDNNAME --add-rich-rule='rule family="ipv4" source address='"$IP"' port port=80 protocol="tcp" accept'
@@ -137,29 +130,29 @@ case "$firewalloption" in
   ;;
 4 | iptables)
   if [[ ! -x "$(command -v iptables)" ]]; then
-    Abort "iptables is not installed."
+    abort "iptables is not installed."
   fi
 
-  Yellow_msg "Delete old $CDNNAME rules if exist"
+  echo "Delete old $CDNNAME rules if exist"
   CURRENT_RULES=$(iptables --line-number -nL INPUT | grep comment_here | awk '{print $1}' | tac)
   for rule in $CURRENT_RULES; do
     sudo iptables -D INPUT $rule
   done
 
-  Normal_msg "Adding new $CDNNAME rules"
+  echo "Adding new $CDNNAME rules"
   for IP in ${IPs}; do
     sudo iptables -A INPUT -s "$IP" -m comment --comment "$CDNNAME" -j ACCEPT
   done
   ;;
 5 | ipset)
   if [[ ! -x "$(command -v ipset)" ]]; then
-    Abort "ipset is not installed."
+    abort "ipset is not installed."
   fi
   if [[ ! -x "$(command -v iptables)" ]]; then
-    Abort "iptables is not installed."
+    abort "iptables is not installed."
   fi
 
-  Yellow_msg "Delete old $CDNNAME ipset if exist"
+  echo "Delete old $CDNNAME ipset if exist"
   sudo ipset list | grep -q "$CDNNAME-ipset" ; greprc=$?
   if [[ "$greprc" -eq 0 ]]; then
     sudo iptables -D INPUT -m set --match-set $CDNNAME-ipset src -j ACCEPT 2>/dev/null
@@ -167,7 +160,7 @@ case "$firewalloption" in
     sudo ipset destroy $CDNNAME-ipset
   fi
 
-  Normal_msg "Adding new $CDNNAME ipset"
+  echo "Adding new $CDNNAME ipset"
   ipset create $CDNNAME-ipset hash:net
   for IP in ${IPs}; do
     ipset add $CDNNAME-ipset "$IP"
@@ -179,23 +172,23 @@ case "$firewalloption" in
   ;;
 6 | nftables)
   if [[ ! -x "$(command -v nft)" ]]; then
-    Abort "nftables is not installed."
+    abort "nftables is not installed."
   fi
   # create filter table
   nft add table inet filter
 
-  Yellow_msg "Delete old $CDNNAME chain if exist"
+  echo "Delete old $CDNNAME chain if exist"
   if [[ $(sudo nft list ruleset | grep $CDNNAME) ]]; then sudo nft delete chain inet filter $CDNNAME; fi
 
-  Normal_msg "Adding new $CDNNAME chain"
+  echo "Adding new $CDNNAME chain"
   sudo nft add chain inet filter $CDNNAME '{ type filter hook input priority 0; }'
   # concat all IPs to a string and remove blank line and separate with comma
   IPsString=$(echo "$IPs" | tr '\n' ',' | sed 's/,$//')
   sudo nft insert rule inet filter $CDNNAME counter ip saddr "{ $IPsString }" accept
   ;;
 *)
-  Abort "The selected firewall is not valid."
+  abort "The selected firewall is not valid."
   ;;
 esac
 
-Green_msg "DONE!"
+echo "DONE!"
